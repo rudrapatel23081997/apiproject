@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 void main() {
   runApp(const MyApp());
@@ -9,51 +11,127 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: HomeScreen(),
+      title: 'API Integration Demo',
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+        useMaterial3: true,
+      ),
+      home: const HomeScreen(),
     );
   }
 }
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
-  final List<Map<String, String>> data = const [
-    {
-      "name": "Rudra Patel",
-      "role": "Digital Marketer",
-    },
-    {
-      "name": "Rudra Patel",
-      "role": "Digital Marketer",
-    },
-    {
-      "name": "Rudra Patel",
-      "role": "Digital Marketer",
-    },
-  ];
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  List<dynamic> users = [];
+  bool isLoading = true;
+  String errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    fetchUsers();
+  }
+
+  Future<void> fetchUsers() async {
+    try {
+      // Switching to DummyJSON as it's open and doesn't require API keys
+      final response = await http.get(
+        Uri.parse('https://dummyjson.com/users?limit=12'),
+      );
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> data = json.decode(response.body);
+        setState(() {
+          users = data['users']; // DummyJSON uses 'users' key
+          isLoading = false;
+        });
+      } else {
+        setState(() {
+          errorMessage = 'Server Error: ${response.statusCode}\n${response.reasonPhrase}';
+          isLoading = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        errorMessage = 'Network Error: Please check your internet connection.';
+        isLoading = false;
+      });
+      debugPrint('Fetch error: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Card UI Example"),
+        title: const Text("User Directory (API)"),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              setState(() {
+                isLoading = true;
+                errorMessage = '';
+              });
+              fetchUsers();
+            },
+          )
+        ],
       ),
-      body: ListView.builder(
-        itemCount: data.length,
+      body: _buildBody(),
+    );
+  }
+
+  Widget _buildBody() {
+    if (isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (errorMessage.isNotEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, color: Colors.red, size: 60),
+              const SizedBox(height: 10),
+              Text(errorMessage, textAlign: TextAlign.center),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: fetchUsers,
+                child: const Text("Retry"),
+              )
+            ],
+          ),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: fetchUsers,
+      child: ListView.builder(
+        itemCount: users.length,
         itemBuilder: (context, index) {
+          final user = users[index];
           return InkWell(
             onTap: () {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text("${data[index]['name']} clicked"),
-                ),
+                SnackBar(content: Text("${user['firstName']} ${user['lastName']} details viewed")),
               );
             },
             child: Card(
-              elevation: 6,
+              elevation: 4,
               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(15),
@@ -62,9 +140,10 @@ class HomeScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 child: Row(
                   children: [
-                    const CircleAvatar(
+                    CircleAvatar(
                       radius: 30,
-                      child: Icon(Icons.person, size: 35),
+                      backgroundImage: NetworkImage(user['image']),
+                      backgroundColor: Colors.blue.shade100,
                     ),
                     const SizedBox(width: 15),
                     Expanded(
@@ -72,7 +151,7 @@ class HomeScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            data[index]['name']!,
+                            "${user['firstName']} ${user['lastName']}",
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -80,20 +159,17 @@ class HomeScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 5),
                           Text(
-                            data[index]['role']!,
+                            user['email'],
                             style: TextStyle(color: Colors.grey[600]),
+                          ),
+                          const Text(
+                            "Verified User",
+                            style: TextStyle(color: Colors.blue, fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
                     ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blue,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () {},
-                      child: const Text("View"),
-                    ),
+                    const Icon(Icons.chevron_right, color: Colors.grey),
                   ],
                 ),
               ),
